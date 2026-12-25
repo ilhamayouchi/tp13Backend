@@ -1,4 +1,4 @@
-FROM php:8.2-apache
+FROM php:8.6-apache
 WORKDIR /var/www/html
 RUN apt-get update && apt-get install -y --no-install-recommends unzip \
     && rm -rf /var/lib/apt/lists/* && docker-php-ext-install pdo_mysql \
