@@ -1,0 +1,58 @@
+name: Express.js CI
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    # Ce service MySQL disparaît à la fin du job.
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: test_db
+          MYSQL_USER: lab
+          MYSQL_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+          MYSQL_ROOT_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=5s --health-timeout=4s --health-retries=30
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_NAME: test_db
+      DB_DATABASE: test_db
+      DB_USER: lab
+      DB_USERNAME: lab
+      DB_PASSWORD: ${{ secrets.TEST_DB_PASSWORD }}
+      SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/test_db?allowPublicKeyRetrieval=true&useSSL=false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: express-api/package-lock.json
+      - run: npm ci --prefix express-api
+      # Une erreur ESLint bloque les tests et la publication.
+      - run: npm run lint --prefix express-api
+      - run: npm test --prefix express-api
+      - name: Vérifier le service avec la base MySQL
+        run: |
+          MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -ulab test_db < init.sql
+          node express-api/src/index.js > "$RUNNER_TEMP/api.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          bash scripts/smoke.sh 3000 express
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: express-test-results
+          path: |
+            express-api/reports/jest.xml
+            checks/
+          if-no-files-found: error

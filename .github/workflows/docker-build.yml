@@ -1,0 +1,63 @@
+name: Docker Build
+on:
+  # Un seul déclencheur évite trois publications pour le même commit.
+  workflow_run:
+    workflows: ["Spring Boot CI"]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  gate:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Attendre les trois CI sur le SHA exact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          for i in {1..75}; do
+            runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&event=push&branch=main" --jq '.workflow_runs | map(select(.name=="Spring Boot CI" or .name=="Express.js CI" or .name=="Laravel CI")) | group_by(.name) | map(max_by(.id))')
+            echo "$runs" | jq -r '.[] | [.name,.status,.conclusion] | @tsv'
+            if jq -e 'length==3 and all(.[]; .conclusion=="success")' <<< "$runs"; then
+              test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = "$SHA"
+              exit 0
+            fi
+            if jq -e 'any(.[]; .status=="completed" and .conclusion!="success")' <<< "$runs"; then exit 1; fi
+            sleep 10
+          done
+          exit 1
+  publish:
+    needs: gate
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        api: [spring-api, express-api, laravel-api]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}/${{ matrix.api }}" >> "$GITHUB_OUTPUT"
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Le CD utilise le tag du commit, jamais latest.
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: ./${{ matrix.api }}
+          push: true
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          tags: |
+            ${{ steps.image.outputs.name }}:latest
+            ${{ steps.image.outputs.name }}:${{ github.event.workflow_run.head_sha }}
+      - run: echo "${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}" >> "$GITHUB_STEP_SUMMARY"

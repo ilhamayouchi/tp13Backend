@@ -1,0 +1,50 @@
+name: tp13
+x-db: &db
+  DB_HOST: mysql
+  DB_USERNAME: lab
+  DB_USER: lab
+  DB_NAME: products
+  DB_DATABASE: products
+  DB_PASSWORD: ${DB_PASSWORD:?node scripts/setup.js}
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?node scripts/setup.js}
+      MYSQL_DATABASE: products
+      MYSQL_USER: lab
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h127.0.0.1 -ulab products -e 'SELECT id FROM products LIMIT 1'"]
+      interval: 4s
+      timeout: 4s
+      retries: 40
+  spring:
+    image: ${REGISTRY:-ghcr.io/ilhamayouchi/tp13backend}/spring-api:${TAG:-latest}
+    build: ./spring-api
+    depends_on:
+      mysql: {condition: service_healthy}
+    environment:
+      <<: *db
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/products?allowPublicKeyRetrieval=true&useSSL=false
+    ports: ["127.0.0.1:8311:8080"]
+  express:
+    image: ${REGISTRY:-ghcr.io/ilhamayouchi/tp13backend}/express-api:${TAG:-latest}
+    build: ./express-api
+    depends_on:
+      mysql: {condition: service_healthy}
+    environment: *db
+    ports: ["127.0.0.1:8312:3000"]
+  laravel:
+    image: ${REGISTRY:-ghcr.io/ilhamayouchi/tp13backend}/laravel-api:${TAG:-latest}
+    build: ./laravel-api
+    depends_on:
+      mysql: {condition: service_healthy}
+    environment:
+      <<: *db
+      APP_KEY: ${APP_KEY:?node scripts/setup.js}
+      SESSION_DRIVER: file
+      CACHE_STORE: file
+    ports: ["127.0.0.1:8313:80"]
