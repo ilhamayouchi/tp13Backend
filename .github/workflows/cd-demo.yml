@@ -40,7 +40,7 @@ jobs:
           for service in spring express laravel; do
             docker image inspect "ghcr.io/${GITHUB_REPOSITORY,,}/$service-api:$TAG" --format '{{index .RepoDigests 0}}' >> checks/images.txt
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: demo-results
