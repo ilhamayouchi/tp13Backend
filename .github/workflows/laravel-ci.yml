@@ -50,7 +50,8 @@ jobs:
           composer install --prefer-dist --no-interaction
           php artisan key:generate
           mkdir -p reports
-          XDEBUG_MODE=coverage php vendor/bin/phpunit --log-junit reports/phpunit.xml --coverage-text
+          # SQLite est réservé à PHPUnit. Le serveur HTTP utilise ensuite MySQL.
+          DB_CONNECTION=sqlite DB_DATABASE=:memory: XDEBUG_MODE=coverage php vendor/bin/phpunit --log-junit reports/phpunit.xml --coverage-text
       - name: Vérifier le service avec la base MySQL
         run: |
           MYSQL_PWD="$DB_PASSWORD" mysql -h 127.0.0.1 -ulab test_db < init.sql
