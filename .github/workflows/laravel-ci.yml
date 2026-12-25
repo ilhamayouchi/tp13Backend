@@ -39,7 +39,7 @@ jobs:
           coverage: xdebug
       - id: composer
         run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ${{ steps.composer.outputs.dir }}
           key: ${{ runner.os }}-composer-${{ hashFiles('laravel-api/composer.lock') }}
